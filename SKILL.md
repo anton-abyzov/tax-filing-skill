@@ -1,9 +1,10 @@
 ---
+version: "1.1.0"
 name: tax-filing
 description: >
   End-to-end corporate and personal tax preparation: data gathering from Xero/bank statements/Gmail/Obsidian/Google Drive,
   P&L generation, IRS compliance analysis, tax calculation, document staging, and payment guidance.
-  Use this skill when the user mentions tax filing, tax preparation, P&L report, Form 1120, Form 1040, 
+  Use this skill when the user mentions tax filing, tax preparation, P&L report, Form 1120, Form 1040,
   corporate tax, personal tax return, Sorsher, accountant meeting, tax deadline, estimated tax payment,
   IRS payment, extension filing, 1099, W-2, bank statement analysis for taxes, constructive dividends,
   home office deduction, or any tax-year financial preparation. Also activate when the user wants to
@@ -11,223 +12,44 @@ description: >
   for foreign contractors. This skill handles both C-Corp (Form 1120) and personal MFJ (Form 1040) returns.
 ---
 
-# Tax Filing Skill
+# Tax Filing
 
-Automates the entire tax preparation workflow for a small business (C-Corp, S-Corp, or LLC) and the owner's personal return. Built from real-world experience preparing a Delaware C-Corporation Form 1120 and MFJ Form 1040 with three children.
+Two returns each year: the company's **Form 1120** (Delaware C-Corp operating from Florida, cash basis) and Anton's personal **Form 1040 MFJ** with three children. The accountant is **Sorsher**. Tax figures change yearly, so look up the current year's brackets, standard deduction, credits and caps before calculating. [references/irs-knowledge.md](references/irs-knowledge.md) has the rules that have mattered here.
 
-## How This Skill Works
+## Where the data is
 
-Tax preparation is a 7-phase pipeline. Each phase builds on the previous one. Run phases in order, but use parallel sub-agents within each phase to maximize speed.
+- **Obsidian** `~/Projects/Obsidian/personal-docs/`: search tax, filing, 1099, W-2, P&L, Sorsher, EIN, EFTPS. Read `wiki/synthesis/tax-*` and any `chase-*-full-analysis.md` (an existing categorized bank analysis; reuse it). Prior-year prep notes and the accountant portal and EFTPS credentials live here.
+- **Google Drive** `~/Library/CloudStorage/GoogleDrive-anton.abyzov@gmail.com/My Drive/02_Areas/Finance-&-Legal/Tax/{year}-Tax-Filing/` (has `Filed-Forms/`; personal returns in the sibling `Personal Taxes/`): W-2s, 1099s, bank statements, prior returns, invoices, contracts. Also check `~/Downloads/`.
+- **Gmail**: Sorsher correspondence (extension status, appointments, portal links); W-2 notices (ADP, Gusto); 1099s (Ascen, KForce, Robinhood, BofA); Xero, Hetzner and Cloudflare invoices; Delaware franchise tax.
+- **Tax project** `~/Projects/github/abyzov-easychamp-tax-filing/`: per-year output, e.g. `output/2025-closeout-summary.md` (what was filed, paid and still owed) and later status updates. Read the latest before starting a new year.
+- **Xero** (OAuth2 custom connection): org settings, chart of accounts, contacts, plus per-year bank transactions, journals, invoices, payments and reports. The API cannot see bank **statement lines** (unreconciled items); it returns matched transactions only. Use the bank PDFs for the rest.
 
----
+These sources are independent. Search them in parallel.
 
-## Phase 1: Data Gathering
+## Classification rules (Anton's books)
 
-Launch these 5 research agents **in parallel**:
+- **Start from the prior-year 1120** and reuse Sorsher's category structure: Line 13 salaries (from the Gusto W-2 package), Line 17 taxes and licenses (Delaware Division of Revenue), Line 22 advertising (foreign marketing agencies, HYPE/accelerator programs, local tournament promotion), Line 16 rents (Sorsher's filed 2025 return moved the $18,000 home office here from Line 26, so the same $18,000 goes on Anton's personal Schedule E; closeout item 6), Line 26 other deductions. Line 26 detail: Computer & Internet, Travel, Business Meals (50%), Marketing & Promotion, Insurance, Legal & Professional, Licenses & Permits, Office, Automobile, Home Office Reimbursement, Misc.
+- **Revenue** is C2C consulting deposits (KForce, Ascen, KPG99 and similar) plus platform fees. C2C through the corp often has no 1099-NEC; deposits plus invoices are proof. Check whether a 1099 shows the corp's EIN or Anton's SSN, which decides the return it belongs on.
+- **Not revenue:** owner Zelle transfers in (capital contribution, Director's Loan account **2700**), card returns, credit-card cash redemptions, family transfers, and soccer or personal Zelle payments.
+- **Mortgage, HOA, utilities and personal subscriptions paid from the business account** are constructive dividends (shareholder distributions), not deductions. The home-office share is deductible only through an accountable plan resolution under IRC 62(c) ([references/home-office-resolution.md](references/home-office-resolution.md)). This is the largest legitimate saving available.
+- **Gusto deposits** were client payments routed through Gusto, not self-payroll, unless the Gusto W-2 package shows a W-2 to Anton. Check before classifying.
+- **Cash basis**: an expense counts in the year it was paid, whatever the service date.
+- **Optimization moves**: reclassify AI/software subscriptions to Computer & Internet or R&D, split travel from meals (meals 50%), separate insurance from professional fees, add business mileage at the current IRS rate with a log, and avoid piling everything on one line.
 
-### Agent 1: Accounting System Export
-- If Xero: use the Xero API (OAuth2 custom connection) to export all data
-  - Settings: organization, chart of accounts, tax rates, contacts
-  - Per-year: bank transactions, journals, invoices, payments, reports (P&L, balance sheet, trial balance, bank summary)
-  - Note: bank STATEMENT LINES (unreconciled items in Xero UI) are NOT accessible via API -- only matched transactions
-- If no accounting system: skip to bank statement analysis
+## Deliverables
 
-### Agent 2: Obsidian Vault Search
-- Auto-discover vault: check `~/Projects/Obsidian/*/` or common locations
-- Search for: tax, filing, 1099, W-2, P&L, accountant name, company name, EIN, EFTPS
-- Read all synthesis docs in `wiki/synthesis/tax-*`
-- Extract: credentials (EFTPS, accountant portal), prior research, income flow maps, bank analyses
-- Check for prior year preparation documents
+- **P&L PDF**: fill [references/pnl-template.html](references/pnl-template.html) with revenue by client, expenses by category, net income, a tax box and a year-over-year table. Render with `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --print-to-pdf=out.pdf in.html`. Without Chrome, use `pandoc --pdf-engine=pdflatex` or `wkhtmltopdf`.
+- **Supporting invoices** for foreign advertising providers and accelerator programs: quarterly, from [references/invoice-template.html](references/invoice-template.html), with the provider's tax ID and address and the payment method (bank transfer or cash).
+- **Audit evidence map**: every P&L line with amount, supporting file path, risk (LOW/MEDIUM/HIGH) and any action needed. Flag missing documents as CRITICAL (blocks filing), MEDIUM or LOW.
+- **Upload staging** at `~/Desktop/Sorsher-Upload-{year}/`, mirroring the portal. Corporate: P&L, W-2 packages, Good Standing certificate, 940/941, bank statements, invoices, 1099s. Personal: W-2, mortgage 1098.
 
-### Agent 3: Gmail Search
-- Search for accountant correspondence (extension status, appointment details, portal links)
-- Search for tax forms: W-2 notifications (ADP, Gusto), 1099 (Ascen, KForce, Robinhood, BofA), 1095-C
-- Search for: Xero invoices, Hetzner/Cloudflare/hosting invoices, bank connection notifications
-- Search for Delaware franchise tax correspondence
-- Extract: meeting dates, deadlines, payment confirmations, document statuses
+Risk review covers the advertising share of revenue and its trend, reasonable officer compensation, constructive dividends (the top audit risk), personal holding company exposure (check whether contracts name the corp or Anton), accumulated earnings, and foreign payments (W-8BEN, 1042-S, FBAR).
 
-### Agent 4: Google Drive / Filesystem Search
-- Auto-discover Google Drive mount: `~/Library/CloudStorage/GoogleDrive-*/My Drive/`
-- Search for organized tax folder (e.g., `Finance-&-Legal/Tax/{year}-Tax-Filing/`)
-- Inventory: W-2 PDFs, 1099 PDFs, bank statements, prior returns, invoices, contracts
-- Also check `~/Downloads/` for recently downloaded tax files
-- Read the prior year's filed corporate return (Form 1120) to understand how the accountant structured categories
+## Payment
 
-### Agent 5: Bank Statement Analysis
-- Find bank statement PDFs (Chase, BofA, Mercury, etc.)
-- If a categorized analysis already exists in Obsidian (`chase-*-full-analysis.md`), use it
-- Otherwise, read each monthly statement and categorize every deposit and withdrawal
-- Key classifications:
-  - **Revenue**: C2C consulting deposits (KForce, Ascen, KPG99, etc.), platform fees
-  - **NOT revenue**: owner Zelle transfers (capital contributions), card purchase returns, CC cash redemptions, family transfers
-  - **Business expenses**: hosting, software, insurance, travel, meals, advertising
-  - **Personal expenses through business** (constructive dividends): mortgage, HOA, utilities, personal subscriptions
-  - **Payroll**: Gusto deposits may be client payments routed through Gusto (not self-payroll) -- check W-2 package to verify
-
----
-
-## Phase 2: Analysis & Classification
-
-After all agents return, synthesize findings:
-
-### Revenue Classification
-- Match bank deposits to contracts/1099s
-- Verify: does the 1099 list the corporation's EIN or the owner's SSN? This determines which return it belongs to.
-- C2C consulting through a corporation may NOT receive a 1099-NEC -- bank deposits + invoices are sufficient proof
-- Soccer/personal Zelle payments in business account = NOT business revenue unless for services rendered
-
-### Expense Classification (Use Prior Year's Categories)
-Read the prior year Form 1120 to match Sorsher's/accountant's category structure. Common mapping:
-
-| IRS Line | Category | What Goes Here |
-|---|---|---|
-| Line 20 | Advertising | Foreign marketing agencies, HYPE/accelerator programs, local tournament promotion |
-| Line 13 | Salaries & Wages | Employee W-2 wages (from Gusto W-2 package) |
-| Line 17 | Taxes & Licenses | Delaware Division of Revenue, state taxes |
-| Line 26 | Other Deductions | Everything else (see detail sheet) |
-
-Line 26 detail categories: Computer & Internet, Travel, Business Meals (50%), Marketing & Promotion, Insurance, Legal & Professional Fees, Licenses & Permits, Office Expense, Automobile, Home Office Reimbursement, Miscellaneous.
-
-### Critical Reclassification Rules
-- **Owner Zelle to business**: capital contribution (Director's Loan account 2700), not revenue
-- **Mortgage/HOA/utilities from business account**: shareholder distributions, not deductible expenses
-- **Home office portion** of housing costs: deductible ONLY through formal accountable plan (IRC 62(c))
-- **Gusto deposits**: check the Gusto W-2 package. If no W-2 was issued to the owner, those deposits were likely client payments, not payroll wash
-- **Cash-basis accounting**: expense is recognized when paid, regardless of when services were performed
-
----
-
-## Phase 3: P&L Generation
-
-Read `references/pnl-template.html` for the exact HTML/CSS template.
-
-### Generate the Income Statement
-- Use the template with Georgia serif font, double-ruled borders, professional formatting
-- Include: Revenue by client, Total Revenue, Expenses by category, Total Expenses, Net Income, Tax computation box, YoY comparison table
-- Convert to PDF: `"/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --headless --disable-gpu --print-to-pdf="output.pdf" input.html`
-- If Chrome is not available, try `pandoc` with `--pdf-engine=pdflatex` or `wkhtmltopdf`
-
-### Generate Supporting Invoices (if needed)
-Read `references/invoice-template.html` for the template. Generate quarterly invoices for:
-- Foreign advertising/marketing providers (with their tax ID, address, service descriptions)
-- Accelerator programs or one-time large expenses
-- Mark payment method (bank transfer vs cash) on each invoice
-
----
-
-## Phase 4: IRS Compliance & Risk Assessment
-
-Research current-year IRS thresholds. Read `references/irs-knowledge.md` for the embedded tax rules, then web-search for any updates.
-
-### Key Checks
-1. **Advertising ratio**: compare to industry norm (10-20% for tech). YoY trend matters -- decreasing is good
-2. **Officer compensation**: must be "reasonable" -- too low triggers IRS scrutiny for C-Corps
-3. **Constructive dividends**: personal expenses through business account = highest audit risk
-4. **Accumulated earnings tax**: $250K credit ($150K for PSC). Only matters above those thresholds
-5. **Personal holding company**: sole owner + 60% personal service income = PHC risk. Check if contracts name the corp or the individual
-6. **Hobby loss (Section 183)**: does NOT apply to C-Corporations
-7. **Home office**: calculate deduction opportunity (sq ft % of mortgage + HOA + utilities). Requires accountable plan resolution
-8. **Foreign payments**: check W8-BEN status, 1042-S filing obligations, FBAR thresholds ($10K aggregate foreign accounts)
-
-### Expense Optimization Recommendations
-- Spread expenses across categories (avoid concentration in one line)
-- Reclassify AI/software from "subscriptions" to "Computer & Internet" or "R&D"
-- Split travel into Travel + Meals (meals at 50%)
-- Separate insurance from professional fees
-- Add automobile mileage ($0.70/mile for 2025) if driving to business events
-- Home office accountable plan: biggest legitimate savings opportunity
-
----
-
-## Phase 5: Tax Calculation
-
-### Corporate (Form 1120)
-```
-Revenue - Expenses = Taxable Income
-Taxable Income x 21% = Federal Tax
-Less: Estimated payments already made = Balance Due
-```
-
-### Personal (Form 1040 MFJ)
-```
-W-2 Box 1 + Other Income = Total Income
-Total Income - Standard Deduction ($30,000 MFJ 2025) = Taxable Income
-Apply brackets: 10% / 12% / 22% / 24% / 32% / 35% / 37%
-Less: Child Tax Credit ($2,000/child)
-Less: W-2 Box 2 (federal withheld) = Refund or Balance Due
-```
-
-### Key Knowledge
-- Extension extends TIME TO FILE, not TIME TO PAY. Tax is due by original deadline (April 15 for 1120)
-- 1095-C not required for filing (Paperwork Burden Reduction Act, signed Dec 23, 2024)
-- Florida has no state income tax and no individual mandate
-- Delaware does not tax out-of-state corporate income
-- Standard deduction ($30,000 MFJ) beats itemized for most taxpayers under SALT cap ($10,000)
-
----
-
-## Phase 6: Document Preparation
-
-### Audit Evidence Map
-For EVERY P&L line item, document:
-- Dollar amount
-- Supporting document (with file path)
-- Audit risk level (LOW / MEDIUM / HIGH)
-- Action needed (if any)
-
-### Stage Upload Folder
-Create `~/Desktop/Sorsher-Upload-{year}/` (or accountant name) with subfolders matching the portal structure:
-- Corporate folder: P&L PDF, W-2 packages, Good Standing cert, 940/941, bank statements, invoices, 1099s
-- Personal folder: W-2, 1095-C (if available), mortgage 1098
-
-### Generate Templates
-- Home office accountable plan resolution (read `references/home-office-resolution.md`)
-- Fill in: company name, EIN, address, office square footage calculation, expense amounts
-
-### Identify Gaps
-Flag missing documents by priority:
-- CRITICAL: items that block filing
-- MEDIUM: items that reduce accuracy
-- LOW: nice-to-have for audit defense
-
----
-
-## Phase 7: Filing & Payment
-
-### Corporate Tax Payment
-1. Check EFTPS first (eftps.gov). If enrolled "Through Financial Institution" = view-only, use IRS Direct Pay instead
-2. IRS Direct Pay Business: irs.gov/payments > "Pay business tax"
-   - Form: 1120 Corporation Income Tax
-   - Reason: Extension
-   - Tax Period: December of the tax year
-   - Year: the tax year being filed
-3. Record confirmation number in Obsidian and git repo
-
-### Update Records
-- Update Obsidian tax preparation note with payment confirmation
-- Update P&L PDF to show "Balance due: $0.00" with confirmation number
-- Git commit and push all changes
-- Update Claude memory with payment record
-
----
-
-## Reference Files
-
-| File | When to Read | What It Contains |
-|---|---|---|
-| `references/irs-knowledge.md` | Phase 4 | Tax rules, thresholds, safe harbors, penalty rates |
-| `references/pnl-template.html` | Phase 3 | HTML/CSS template for professional P&L |
-| `references/invoice-template.html` | Phase 3 | HTML/CSS template for quarterly invoices |
-| `references/home-office-resolution.md` | Phase 6 | Corporate resolution template for accountable plan |
-
----
-
-## Anti-Patterns to Avoid
-
-- Never count owner Zelle transfers as revenue
-- Never count personal expenses (mortgage, HOA) as business deductions without an accountable plan
-- Never assume Gusto deposits are self-payroll -- check the W-2 package first
-- Never skip the prior year return analysis -- the accountant's category structure matters
-- Never tell the user to "wait for 1095-C" -- it's not needed for filing
-- Never use EFTPS if enrolled through a financial institution (it's view-only)
-- Never forget that extension = more time to file, NOT more time to pay
+- Check EFTPS (eftps.gov) first; the enrollment details are in the vault note `EFTPS EasyChamp corporate estimated taxes.md` (Credentials-Secrets-Passwords/Banking-Financial/United-States). If the enrollment is "Through Financial Institution" it is view-only and cannot pay; use IRS Direct Pay.
+- **IRS Direct Pay** (bank ACH from the Chase business account): irs.gov/payments/direct-pay, "Bank account (Direct Pay)", then **"Pay individual tax"** with officer SSN verification; that page accepts Form **1120** and is the path that worked for the 2025 balance on 2026-04-14 (the CP161 note says a sub-agent wrongly claimed Direct Pay does not take 1120). Reason **Extension** for a balance paid with the extension (period **December**, year = the tax year), **Balance Due / CP Notice** for a notice. The CP161 penalty was paid 2026-05-21; its note records it as via the Direct Pay Business Portal. Fallbacks: Chase same-day wire, mailed check with the notice voucher.
+- An extension (Form 7004) extends the time to file, not to pay. The 1120 balance is due April 15.
+- **Quarterly estimates**: a C-Corp expecting $500 or more of tax must pay estimates on the 15th of the 4th, 6th, 9th and 12th months (Apr 15, Jun 15, Sep 15, Dec 15 for a calendar year). EasyChamp skipped them for 2025 and got CP161: a $107.46 penalty on $4,309 of tax, not abatable for reasonable cause (only a Form 2220 annualized/installment recalculation can reduce it). See `002 Areas/EasyChamp Business Operations/IRS CP161 - Form 1120 2025 Estimated Tax Penalty.md`. Each year, ask Sorsher for the next year's estimates and schedule them.
+- Do not wait for a 1095-C; it is not needed to file.
+- After paying: record the confirmation number in the Obsidian tax note, the tax project's output notes and on the P&L ("Balance due: $0.00, confirmation #..."); git commit and push the tax project; update Claude memory with the payment record.
